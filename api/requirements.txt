@@ -1,24 +1,29 @@
-# backend servers 
-flask==3.1.0
-flask-jwt-extended==4.7.1
-gunicorn==23.0.0
+# =============================================================================
+# API SERVICE REQUIREMENTS — Inference & serving only
+# Shared deps (numpy, pandas, scipy, pyarrow, joblib, pymongo, requests, flask, etc.)
+# are installed in the shared base image (docker/base.Dockerfile)
+# =============================================================================
 
-# ML MODELS for insights file
-xgboost==2.1.1
-scikit-learn==1.5.2
-scipy==1.11.4
-pyarrow==17.0.0
+# ONNX Runtime for XGBoost model inference (replaces full xgboost ~150MB)
+onnxruntime==1.18.0
 
-# database
-joblib==1.4.2
-pymongo==4.9.2
+# NOTE: The following are installed in base image (docker/base.Dockerfile):
+# numpy==1.26.4
+# pandas==2.2.3
+# scipy==1.11.4
+# pyarrow==17.0.0
+# joblib==1.4.2
+# pymongo==4.9.2
+# requests==2.32.3
+# flask==3.1.0
+# flask-jwt-extended==4.7.1
+# flask-cors==4.0.0
+# gunicorn==23.0.0
+# werkzeug==3.0.6
 
-
-# HTTPS weather fetch
-#pyarrow==14.0.2
-requests==2.32.3
-flask-cors==4.0.0
-
-#data
-pandas==2.2.3
-numpy==1.26.4
+# NOTE: Removed from API (not needed for inference):
+# xgboost==2.1.1        -> use onnxruntime instead
+# scikit-learn==1.5.2   -> only joblib.load() needed, in base
+# lightgbm              -> training only
+# statsmodels           -> training only
+# pmdarima              -> training only

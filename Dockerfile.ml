@@ -1,25 +1,29 @@
-FROM python:3.11-slim
+# syntax = docker/dockerfile:1.4
+
+# =============================================================================
+# ML ENGINE — Extends shared base, adds ML-specific dependencies
+# Build context: . (repo root)
+# =============================================================================
+FROM docker/base.Dockerfile AS base
+
+# Switch back to root for ML-specific installs
+USER root
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    gcc \
-    g++ \
-    python3-dev \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN pip install --upgrade pip
-
-# 1. Torch first — everything else depends on it
-RUN pip install --no-cache-dir \
+# =============================================================================
+# ML TRAINING DEPENDENCIES (heavy — only in ML service)
+# =============================================================================
+# PyTorch + PyTorch Geometric (CPU wheels)
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --no-cache-dir \
     torch==2.4.1 \
     torchvision==0.19.1 \
     torchaudio==2.4.1 \
     --index-url https://download.pytorch.org/whl/cpu
 
-# 2. PyG companion wheels — must match torch version exactly
-RUN pip install --no-cache-dir \
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --no-cache-dir \
     pyg-lib \
     torch-scatter \
     torch-sparse \
@@ -27,17 +31,37 @@ RUN pip install --no-cache-dir \
     torch-spline-conv \
     -f https://data.pyg.org/whl/torch-2.4.1+cpu.html
 
-# 3. PyG itself
-RUN pip install --no-cache-dir torch-geometric
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --no-cache-dir torch-geometric
 
-# 4. Rest of your dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# ML training libraries (xgboost, lightgbm, statsmodels, pmdarima)
+# These are ONLY needed for training — not for inference
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --no-cache-dir \
+    xgboost==2.1.1 \
+    scikit-learn==1.5.2 \
+    lightgbm \
+    statsmodels \
+    pmdarima
 
-# 5. Application code last — keeps all dep layers cached on code changes
-COPY . .
+# AI Agent dependencies
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --no-cache-dir groq
 
-# 6. Verify
-RUN python -c "import torch; import torch_geometric; print('Torch:', torch.__version__, '| PyG OK')"
+# =============================================================================
+# APPLICATION CODE (copied last for cache efficiency)
+# =============================================================================
+COPY --chown=appuser:appuser scripts/ /app/scripts/
+COPY --chown=appuser:appuser models/ /app/models/
+COPY --chown=appuser:appuser data/ /app/data/
 
+# Switch back to non-root user
+USER appuser
+
+# =============================================================================
+# VERIFICATION
+# =============================================================================
+RUN python -c "import torch; import torch_geometric; import xgboost; import sklearn; print('ML deps OK')"
+
+# Keep alive for interactive development
 CMD ["tail", "-f", "/dev/null"]

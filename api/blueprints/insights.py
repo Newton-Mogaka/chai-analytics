@@ -24,7 +24,7 @@ import requests as http_requests
 from flask import Blueprint, request, jsonify, current_app
 from flask_jwt_extended import jwt_required, get_jwt_identity
 
-from utils import get_db, get_models, get_sarima_meta, get_pricing_meta, get_gnn_output, get_cluster_peers
+from utils import get_db, get_models, predict_xgb, get_sarima_meta, get_pricing_meta, get_gnn_output, get_cluster_peers
 
 insights_bp = Blueprint("insights", __name__)
 
@@ -100,7 +100,7 @@ def _run_xgb_prediction(farm: dict, models: dict, month_idx: int) -> dict:
 
         X_row    = X[mask][month_mask].iloc[[-1]]
         X_scaled = models["preprocessor"].transform(X_row)
-        pred_kg  = float(models["xgb"].predict(X_scaled)[0])
+        pred_kg  = float(predict_xgb(X_scaled)[0])
 
         top_features = models["importances"].head(5)[["feature","importance"]].to_dict("records")
 

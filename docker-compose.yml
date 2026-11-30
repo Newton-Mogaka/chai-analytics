@@ -35,7 +35,7 @@ services:
       - ./models:/app/models
       - ./data:/app/data:ro
     # Keep alive for interactive use during Phase 1 development
-  
+
   api:
     build:
       context: ./api

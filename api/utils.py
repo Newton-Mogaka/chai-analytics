@@ -4,6 +4,10 @@ api/utils.py — shared MongoDB client and ML model loader.
 Models are loaded from MongoDB GridFS (uploaded by upload_models_to_mongo.py).
 SARIMA metadata is loaded from the sarima_meta collection.
 All loaders cache in memory after first call — subsequent requests are instant.
+
+XGBoost models can be loaded as either:
+- Native joblib pickle (requires xgboost installed) — for ML training service
+- ONNX format (requires onnxruntime only) — for API inference service (smaller, faster)
 """
 
 import os
@@ -14,6 +18,7 @@ from pathlib import Path
 
 import gridfs
 import pandas as pd
+import numpy as np
 from pymongo import MongoClient
 from flask import current_app
 
@@ -57,9 +62,82 @@ def _load_parquet_from_gridfs(fs: gridfs.GridFS, filename: str) -> pd.DataFrame:
     return pd.read_parquet(io.BytesIO(grid_out.read()))
 
 
+# ── ONNX Runtime XGBoost inference ────────────────────────────────────────────
+
+_onnx_session = None
+_onnx_input_name = None
+_onnx_output_name = None
+
+def _load_onnx_xgb_model():
+    """
+    Load XGBoost model exported to ONNX format.
+    Returns an ONNX Runtime InferenceSession for fast, lightweight inference.
+    """
+    global _onnx_session, _onnx_input_name, _onnx_output_name
+
+    if _onnx_session is not None:
+        return _onnx_session
+
+    try:
+        import onnxruntime as ort
+    except ImportError:
+        raise RuntimeError("onnxruntime not installed. Install with: pip install onnxruntime")
+
+    db = get_db()
+    fs = gridfs.GridFS(db, collection="model_files")
+
+    # Load ONNX model from GridFS
+    grid_out = fs.find_one({"filename": "xgb_yield.onnx"})
+    if grid_out is None:
+        raise FileNotFoundError(
+            "ONNX model 'xgb_yield.onnx' not found in MongoDB GridFS. "
+            "Export the XGBoost model to ONNX first using scripts/export_onnx.py"
+        )
+
+    model_bytes = grid_out.read()
+
+    # Create inference session (CPU execution provider)
+    _onnx_session = ort.InferenceSession(
+        model_bytes,
+        providers=['CPUExecutionProvider']
+    )
+
+    # Get input/output names
+    _onnx_input_name = _onnx_session.get_inputs()[0].name
+    _onnx_output_name = _onnx_session.get_outputs()[0].name
+
+    return _onnx_session
+
+
+def _predict_xgb_onnx(X_scaled: np.ndarray) -> np.ndarray:
+    """
+    Run XGBoost prediction via ONNX Runtime.
+
+    Args:
+        X_scaled: Preprocessed feature matrix (n_samples, n_features)
+
+    Returns:
+        Predictions array (n_samples,)
+    """
+    session = _load_onnx_xgb_model()
+
+    # ONNX expects float32 input
+    X_input = X_scaled.astype(np.float32)
+
+    # Run inference
+    outputs = _onnx_session.run(
+        [_onnx_output_name],
+        {_onnx_input_name: X_input}
+    )
+
+    return outputs[0].flatten()
+
+
 def get_models() -> dict:
     """
     Load XGBoost model, preprocessor, and feature matrices once per process.
+
+    Tries ONNX format first (for API service), falls back to joblib (for ML service).
     First call loads from MongoDB GridFS (~2-3s). Subsequent calls return cache.
     """
     global _models
@@ -70,17 +148,48 @@ def get_models() -> dict:
     fs = gridfs.GridFS(db, collection="model_files")
 
     try:
+        # Load preprocessor and feature matrices (always joblib/parquet)
+        preprocessor = _load_pkl_from_gridfs(fs, "preprocessor.pkl")
+        importances  = _load_parquet_from_gridfs(fs, "xgb_feature_importances.parquet")
+        X            = _load_parquet_from_gridfs(fs, "X_features.parquet")
+        row_ids      = _load_parquet_from_gridfs(fs, "row_ids.parquet")
+
+        # Try ONNX model first (API service), fall back to joblib (ML service)
+        xgb_model = None
+        try:
+            # Test ONNX loading
+            _load_onnx_xgb_model()
+            xgb_model = "onnx"  # marker to use ONNX path
+        except (FileNotFoundError, RuntimeError):
+            # Fall back to joblib pickle
+            xgb_model = _load_pkl_from_gridfs(fs, "xgb_yield.pkl")
+
         _models = {
-            "xgb":          _load_pkl_from_gridfs(fs, "xgb_yield.pkl"),
-            "preprocessor": _load_pkl_from_gridfs(fs, "preprocessor.pkl"),
-            "importances":  _load_parquet_from_gridfs(fs, "xgb_feature_importances.parquet"),
-            "X":            _load_parquet_from_gridfs(fs, "X_features.parquet"),
-            "row_ids":      _load_parquet_from_gridfs(fs, "row_ids.parquet"),
+            "xgb":          xgb_model,
+            "preprocessor": preprocessor,
+            "importances":  importances,
+            "X":            X,
+            "row_ids":      row_ids,
         }
     except FileNotFoundError as e:
         raise RuntimeError(str(e))
 
     return _models
+
+
+def predict_xgb(X_scaled: np.ndarray) -> np.ndarray:
+    """
+    Unified XGBoost prediction interface.
+    Uses ONNX Runtime if available, otherwise native xgboost.
+    """
+    models = get_models()
+    xgb = models["xgb"]
+
+    if xgb == "onnx":
+        return _predict_xgb_onnx(X_scaled)
+    else:
+        # Native xgboost (joblib-loaded)
+        return xgb.predict(X_scaled)
 
 
 # ── SARIMA metadata loader ────────────────────────────────────────────────────

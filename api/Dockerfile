@@ -1,14 +1,30 @@
-FROM python:3.12-slim
+# syntax = docker/dockerfile:1.4
+
+# =============================================================================
+# API SERVICE — Extends shared base, minimal additions for inference
+# Build context: ./api
+# =============================================================================
+FROM docker/base.Dockerfile AS base
+
+# Switch to root for API-specific installs
+USER root
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# =============================================================================
+# API-SPECIFIC DEPENDENCIES (inference only — no training libraries)
+# =============================================================================
+# ONNX Runtime for XGBoost model inference (replaces full xgboost ~150MB)
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --no-cache-dir onnxruntime==1.18.0
 
-ARG CACHEBUST=2
-COPY . /app/
+# =============================================================================
+# APPLICATION CODE
+# =============================================================================
+COPY --chown=appuser:appuser . /app/
+COPY --chown=appuser:appuser ../models /app/models
 
-RUN adduser --disabled-password --gecos "" appuser
+# Switch back to non-root
 USER appuser
 
 EXPOSE 5000

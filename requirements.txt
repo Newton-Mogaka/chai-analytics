@@ -1,31 +1,45 @@
-# Core ML
-xgboost
-lightgbm        # auto_arima wrapper for SARIMA
-scikit-learn
+# =============================================================================
+# ML ENGINE REQUIREMENTS — Training dependencies only
+# Shared deps (numpy, pandas, scipy, pyarrow, joblib, pymongo, requests, flask, etc.)
+# are installed in the shared base image (docker/base.Dockerfile)
+# =============================================================================
+
+# Core ML training
+xgboost==2.1.1
+lightgbm
+scikit-learn==1.5.2
 scipy
 statsmodels
 pmdarima
-# Data
-pandas
-numpy
 
-# Storage
-pymongo
-joblib
+# Graph Neural Networks (PyTorch Geometric)
+torch==2.4.1
+torchvision==0.19.1
+torchaudio==2.4.1
+torch-geometric
+pyg-lib
+torch-scatter
+torch-sparse
+torch-cluster
+torch-spline-conv
 
-# HTTP (weather fetch + Ollama calls)
-pyarrow
-requests
-
-# API (Phase 1 Flask — install now to avoid conflicts later)
-flask
-Werkzeug
-flask-jwt-extended
-gunicorn
-flask-cors
-
-# Uncomment if you have the GPU RAM. Otherwise leave commented for Phase 1.
-#torch
-#AI Agent
+# AI Agent
 groq
 python-dotenv
+
+# ONNX export (for API inference)
+skl2onnx
+onnx
+
+# NOTE: The following are installed in base image (docker/base.Dockerfile):
+# numpy==1.26.4
+# pandas==2.2.3
+# pyarrow==17.0.0
+# joblib==1.4.2
+# pymongo==4.9.2
+# requests==2.32.3
+# flask==3.1.0
+# flask-jwt-extended==4.7.1
+# flask-cors==4.0.0
+# gunicorn==23.0.0
+# werkzeug==3.0.6

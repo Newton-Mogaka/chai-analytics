@@ -9,7 +9,7 @@ services:
       MONGODB_URI: ${MONGODB_URI}
       GROQ_API_KEY: ${GROQ_API_KEY}
       GROQ_MODEL: ${GROQ_MODEL}
-      DATA_DIR: /app/data  
+      DATA_DIR: /app/data
       MODELS_DIR: /app/models
     expose:
       - "5000"
