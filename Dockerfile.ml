@@ -48,13 +48,13 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     python-dotenv
 
 # API runtime (Flask stack) — needed by BOTH services
+# Flask 3.1.0 requires Werkzeug>=3.1; let pip resolve compatible version
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install --no-cache-dir \
     flask==3.1.0 \
     flask-jwt-extended==4.7.1 \
     flask-cors==4.0.0 \
-    gunicorn==23.0.0 \
-    werkzeug==3.0.6
+    gunicorn==23.0.0
 
 # Non-root user
 RUN adduser --disabled-password --gecos "" appuser
