@@ -20,6 +20,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.ml
+      target: ml-engine          # Use the ml-engine stage
     container_name: chaimterics_ml
     restart: unless-stopped
     depends_on:
@@ -38,8 +39,9 @@ services:
 
   api:
     build:
-      context: ./api
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: Dockerfile.ml
+      target: api                # Use the api stage
     container_name: backend_api
     ports:
       - "5000:5000"
