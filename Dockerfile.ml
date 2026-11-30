@@ -115,9 +115,9 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # -----------------------------------------------------------------------------
 # APPLICATION CODE (copied last for cache efficiency)
 # -----------------------------------------------------------------------------
+# data/ is mounted as a volume at runtime (excluded from build context via .dockerignore)
 COPY --chown=appuser:appuser scripts/ /app/scripts/
 COPY --chown=appuser:appuser models/ /app/models/
-COPY --chown=appuser:appuser data/ /app/data/
 
 USER appuser
 
